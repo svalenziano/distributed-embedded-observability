@@ -1,5 +1,5 @@
 # Runs on every device and only reads. Works in Debian's shell and in BusyBox.
-# check.yml sets ROLES, LAPTOP_TIME, DATA_PARENT, HTTP_PORT and SYSLOG_PORT.
+# check.yml sets ROLES, LAPTOP_TIME, DATA_PARENT, HTTP_PORT, SYSLOG_PORT and MIN_FREE.
 
 line() { printf '%-9s%s\n' "$1" "$2"; }
 note() { line NOTE "$1"; }
@@ -15,7 +15,7 @@ if [ "$skew" -gt 60 ] || [ "$skew" -lt -60 ]; then
   if is yocto; then
     note "the clock is $skew seconds off from your laptop. That's harmless, the hub stamps these logs on arrival"
   else
-    note "the clock is $skew seconds off from your laptop. Its logs keep that time, so widen the time range on the web page"
+    note "the clock is $skew seconds off from your laptop. Its logs keep that time, so run sync-clocks.yml before site.yml"
   fi
 fi
 
@@ -27,7 +27,7 @@ line root "$root"
 if is hub || is debian; then
   if [ ! -d "$DATA_PARENT" ]; then
     bad "$DATA_PARENT does not exist"
-  elif [ "$(stat -c %d "$DATA_PARENT")" = "$(stat -c %d /)" ]; then
+  elif [ "$(stat -L -c %d "$DATA_PARENT")" = "$(stat -c %d /)" ]; then
     bad "$DATA_PARENT is part of the root filesystem, so nothing in it would survive an update"
   else
     line data "$(df -h "$DATA_PARENT" | awk 'NR == 2 { print $4 " free of " $2 }')"
@@ -40,7 +40,10 @@ fi
 if is hub; then
   line memory "$(awk '/^MemAvailable/ { print int($2 / 1024) " MB available" }' /proc/meminfo)"
   [ "$(uname -m)" = x86_64 ] || bad "the bundled VictoriaLogs is for 64-bit Intel"
-  if grep " $DATA_PARENT [^ ]* [^ ]*noexec" /proc/mounts >/dev/null; then bad "$DATA_PARENT is mounted noexec, so programs on it cannot start"; fi
+  mounted_at=$(df -P "$DATA_PARENT" 2>/dev/null | awk 'NR == 2 { print $6 }')
+  if grep " $mounted_at [^ ]* [^ ]*noexec" /proc/mounts >/dev/null; then bad "$DATA_PARENT is mounted noexec, so programs on it cannot start"; fi
+  free=$(df -Pk "$DATA_PARENT" 2>/dev/null | awk 'NR == 2 { print $4 }')
+  [ "${free:-0}" -gt $((MIN_FREE / 1024)) ] || bad "$DATA_PARENT has less free space than min_free_disk in group_vars/all.yml, so the hub would refuse all logs"
   taken=$(ss -Hlntup 2>/dev/null | grep -E ":($HTTP_PORT|$SYSLOG_PORT) " | grep -v victoria-logs)
   [ -z "$taken" ] || bad "a port this needs is already in use: $taken"
 fi

@@ -2,7 +2,7 @@
 """Talk to the hub from your laptop.
 
 Mark a deployment, so it can be found next to the errors:
-    python3 logs.py mark doorctl 1.1.0
+    python3 logs.py mark "deploy v1.1.0 of doorctl"
 
 Save logs as a text file that opens in lnav:
     python3 logs.py export 2h > all.log
@@ -41,8 +41,8 @@ def post(path, body):
     return opener.open(f"http://{hub()}:9428{path}", data=body.encode(), timeout=300)
 
 
-def mark(app, version):
-    record = {"_msg": f"app={app} version={version}", "app_name": "deploy", "hostname": "laptop", "level": "notice"}
+def mark(message):
+    record = {"_msg": message, "app_name": "deploy", "hostname": "laptop", "level": "notice"}
     post("/insert/jsonline?_stream_fields=hostname,app_name", json.dumps(record)).close()
     print("Marked. Search for app_name:deploy to find it.")
 
@@ -67,7 +67,7 @@ def export(since, search="*"):
 if hasattr(signal, "SIGPIPE"):  # stay quiet when the output is piped into head or less
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 
-commands = {"mark": (mark, 2, 2), "export": (export, 1, 2)}
+commands = {"mark": (mark, 1, 1), "export": (export, 1, 2)}
 name, args = (sys.argv + [""])[1], sys.argv[2:]
 if name not in commands or not commands[name][1] <= len(args) <= commands[name][2]:
     sys.exit(__doc__)

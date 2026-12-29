@@ -28,19 +28,26 @@ On WSL, unzip this in your Linux home folder. Ansible ignores the settings here 
    ```
 
    It says "Ready" for each device, or marks what to fix with PROBLEM.
-3. Set everything up:
+3. If `check.yml` says a clock is off, set them all from your laptop. See [Set the clocks](#set-the-clocks) first.
+
+   ```sh
+   ansible-playbook sync-clocks.yml
+   ```
+
+4. Set everything up:
 
    ```sh
    ansible-playbook site.yml
    ```
 
    It ends by logging a test line on every device and waiting for it on the hub.
-4. Open the address it prints, `http://<hub>:9428/select/vmui/`.
+5. Open the address it prints, `http://<hub>:9428/select/vmui/`.
 
 ### Logging in
 
 - If `sudo` asks for a password on your devices, add `-K` to each command.
 - If you log in with a password instead of a key, add `--ask-pass`. That needs `sudo apt install sshpass`.
+- If you see `REMOTE HOST IDENTIFICATION HAS CHANGED`, or `Host Key checking is enabled` with `--ask-pass`, the device has a new SSH key. An update can cause that. If you expected it, run `ssh-keygen -R <ip>` and try again.
 - If a board answers `sudo: not found`, use one of the two settings under `yocto` in `inventory.yml`.
 
 ## Searches to start with
@@ -57,7 +64,7 @@ Set the time range at the top right. "Group by" above the chart splits it by dev
 
 ## Set the clocks
 
-Lines from the Yocto boards get the hub's time when they arrive. Lines from a Debian node keep that node's own time, so a wrong clock puts its errors at the wrong point on the chart. The web page's time range goes by your laptop's clock.
+Lines from the Yocto boards get the hub's time when they arrive. Lines from a Debian node keep that node's own time, so a wrong clock puts its errors at the wrong point on the chart. The hub drops lines that are more than 30 days old or 2 days ahead, without an error. The web page's time range goes by your laptop's clock.
 
 `check.yml` shows how far each device is from your laptop. To set them all from your laptop:
 
@@ -126,7 +133,7 @@ ansible yocto -m raw -a 'i=0; while [ $i -lt 200 ]; do logger -t doorctl -p user
 
 Then do it for real:
 
-1. Mark the moment: `python3 logs.py mark doorctl 1.1.0`
+1. Mark the moment: `python3 logs.py mark "deploy v1.1.0 of doorctl"`
 2. Install the noisy build the way you normally do.
 3. As soon as the device is back, run `ansible-playbook site.yml` again.
 4. Search for `level:error or i(error) or i(exception)` and look for the jump after the marker.
@@ -160,6 +167,7 @@ ansible-playbook remove.yml -e delete_logs=true    # deletes them too
 ## Good to know
 
 - **Limits.** The hub keeps 30 days or 5 GB of logs, whichever comes first, and uses at most 1 GB of memory. Change this in `group_vars/all.yml`.
+- **Disk space.** The hub refuses all logs while `/data` has less than 1 GB free. `check.yml` warns you.
 - **When the hub is down.** Debian nodes wait and then catch up. BusyBox boards don't, because they send each line once and don't keep track.
 - **Long lines from boards.** With Yocto's default settings, BusyBox cuts messages at about 225 characters.
 - **No password.** Anyone on the network can read the logs, so this is only for a closed network.

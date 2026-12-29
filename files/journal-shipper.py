@@ -11,6 +11,7 @@ import http.client
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -36,6 +37,12 @@ def text(value):
     return value or ""
 
 
+def level(priority):
+    """An entry can hold several priorities, or something that isn't one. Use the most serious."""
+    valid = [int(word) for word in text(priority).split() if word in list("01234567")]
+    return LEVELS[min(valid, default=6)]
+
+
 def convert(entry):
     """Use the same field names as the syslog lines from the Yocto boards."""
     return {
@@ -43,21 +50,44 @@ def convert(entry):
         "_msg": text(entry.get("MESSAGE")).rstrip(),
         "hostname": NAME,
         "app_name": text(entry.get("SYSLOG_IDENTIFIER") or entry.get("_COMM")) or "unknown",
-        "level": LEVELS[int(entry.get("PRIORITY") or 6)],
+        "level": level(entry.get("PRIORITY")),
         "proc_id": text(entry.get("_PID")),
         "unit": text(entry.get("_SYSTEMD_UNIT")),
     }
 
 
-def follow_journal(lines):
+def parse(line):
+    """Returns the record to send and its position, or None for an unreadable entry."""
+    try:
+        entry = json.loads(line)
+        return convert(entry), entry["__CURSOR"]
+    except Exception as error:  # one bad entry must not stop the rest
+        print("skipped a journal entry that can't be read:", repr(error), flush=True)
+        return None
+
+
+def where_to_start():
+    try:
+        with open(POSITION_FILE, errors="replace") as file:
+            cursor = file.read().strip()
+    except FileNotFoundError:
+        cursor = ""
+    boot = re.search(r"(?:^|;)b=([0-9a-f]{32});", cursor)
+    if not boot:
+        return ["--since=-24h"]  # first run, or a damaged file: start with the last day
+    known = subprocess.run(["journalctl", "--quiet", "--lines=1", "--output=json", "--output-fields=_BOOT_ID",
+                            "_BOOT_ID=" + boot[1]], stdout=subprocess.PIPE, check=True).stdout
+    if known:
+        return ["--after-cursor=" + cursor]
+    # The journal was wiped since then, so everything in it is new. Don't search
+    # by time here: if the clock was set back, that would skip the new entries.
+    return []
+
+
+def follow_journal(lines, start):
     command = ["journalctl", "--follow", "--no-tail", "--all", "--output=json",
                "--output-fields=" + FIELDS]
-    try:
-        with open(POSITION_FILE) as file:
-            command.append("--after-cursor=" + file.read().strip())
-    except FileNotFoundError:
-        command.append("--since=-24h")  # first run: start with the last day
-    with subprocess.Popen(command, stdout=subprocess.PIPE) as journal:
+    with subprocess.Popen(command + start, stdout=subprocess.PIPE) as journal:
         for line in journal.stdout:
             lines.put(line)
     lines.put(None)
@@ -86,7 +116,7 @@ def save_position(cursor):
 
 def main():
     lines = queue.Queue(maxsize=BATCH)
-    threading.Thread(target=follow_journal, args=(lines,), daemon=True).start()
+    threading.Thread(target=follow_journal, args=(lines, where_to_start()), daemon=True).start()
     while True:
         batch = [lines.get()]
         deadline = time.monotonic() + 1
@@ -95,12 +125,12 @@ def main():
                 batch.append(lines.get(timeout=max(0, deadline - time.monotonic())))
             except queue.Empty:
                 break
-        entries = [json.loads(line) for line in batch if line]
-        records = [record for record in map(convert, entries) if record["_msg"]]
+        entries = [entry for entry in map(parse, filter(None, batch)) if entry]
+        records = [record for record, _ in entries if record["_msg"]]
         if records:
             send("\n".join(map(json.dumps, records)).encode())
         if entries:
-            save_position(entries[-1]["__CURSOR"])
+            save_position(entries[-1][1])
         if batch[-1] is None:
             sys.exit("journalctl stopped")
 
