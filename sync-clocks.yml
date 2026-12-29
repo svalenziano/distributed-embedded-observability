@@ -1,0 +1,16 @@
+# Sets the clock on every device from your laptop.
+# A stopgap until the devices get their time from the hub over NTP.
+
+- name: Set every clock from this laptop
+  hosts: all
+  gather_facts: false # the boards have no Python, so only raw works
+  tasks:
+    - name: Set the clock
+      ansible.builtin.raw: >-
+        date -u -s @{{ lookup('pipe', 'date +%s') }} &&
+        { hwclock -w -u || echo "NOT SAVED to the hardware clock, so a reboot may undo this"; }
+      register: clock
+
+    - name: Result
+      ansible.builtin.debug:
+        msg: "{{ clock.stdout_lines }}"

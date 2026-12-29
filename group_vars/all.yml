@@ -1,0 +1,16 @@
+# Program, logs and reading positions live here on the hub and the Debian nodes.
+# It has to be on a partition that survives updates.
+data_dir: /data/fleetlogs
+
+# Where the devices reach the hub. Only change this if your laptop reaches the
+# hub on a different address than the devices do.
+hub_address: "{{ hostvars[groups['hub'][0]].ansible_host }}"
+
+http_port: 9428       # web page, queries, and logs from the Debian nodes (TCP)
+                      # (logs.py expects this port too)
+syslog_port: 5514     # logs from the Yocto boards (UDP)
+
+keep_days: 30         # older logs are deleted
+max_disk: 5GB         # the oldest days are deleted sooner if logs outgrow this
+min_free_disk: 1GB    # stop storing logs when /data has less free space than this
+max_memory: 1G        # upper limit for VictoriaLogs on the hub

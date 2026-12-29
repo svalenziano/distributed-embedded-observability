@@ -1,0 +1,55 @@
+# Logs a test line on every device and waits for it on the hub.
+# Part of site.yml. Run it on its own to see which devices are still sending.
+
+- name: Pick a test number
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Use the time
+      ansible.builtin.set_fact:
+        test_number: "{{ lookup('pipe', 'date +%s') }}"
+
+- name: Log a test line on every device
+  hosts: debian:yocto
+  gather_facts: false
+  tasks:
+    - name: Log it
+      ansible.builtin.raw: logger -t fleetlogs-test "test {{ hostvars.localhost.test_number }} from {{ inventory_hostname }}"
+      register: logged
+      changed_when: false
+      ignore_errors: true
+      ignore_unreachable: true
+
+- name: Wait for the test lines on the hub
+  hosts: hub
+  gather_facts: false
+  vars:
+    senders: "{{ groups['debian'] | default([]) | union(groups['yocto'] | default([])) }}"
+    expected: "{{ senders | map('extract', hostvars) | selectattr('logged.rc', 'defined') | selectattr('logged.rc', 'equalto', 0) | list | length }}"
+  tasks:
+    - name: Search for them, for up to two minutes
+      ansible.builtin.script:
+        cmd: wait-for-test.py {{ http_port }} {{ hostvars.localhost.test_number }} {{ expected }}
+        executable: python3
+      register: search
+      changed_when: false
+
+    - name: Sort out who arrived
+      ansible.builtin.set_fact:
+        arrived: "{{ search.stdout_lines | last | from_json }}"
+
+    - name: How to find each device
+      ansible.builtin.debug:
+        msg: "{{ arrived.keys() | zip(arrived.values()) | map('join', ' is hostname:') | list }}"
+
+    - name: Devices that are missing
+      ansible.builtin.assert:
+        that: missing | length == 0
+        fail_msg: >-
+          Nothing arrived from {{ missing | join(', ') }}. If there is an error about it further up, fix that first.
+          Otherwise check that the device can reach {{ hub_address }}, and that no firewall on the hub blocks
+          TCP {{ http_port }} or UDP {{ syslog_port }}.
+        success_msg: "Every device is sending logs. Open http://{{ hub_address }}:{{ http_port }}/select/vmui/"
+      vars:
+        missing: "{{ senders | difference(arrived.keys()) }}"

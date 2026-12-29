@@ -1,0 +1,50 @@
+# Undoes site.yml. The collected logs stay on the hub unless you add
+#   -e delete_logs=true
+
+- name: Put the Yocto boards back
+  hosts: yocto
+  gather_facts: false
+  tasks:
+    - name: System logger
+      ansible.builtin.raw: |
+        HUB=
+        {{ lookup('file', 'board-syslog.sh') }}
+      register: result
+      changed_when: "'CHANGED' in result.stdout"
+
+- name: Remove the services from the Debian nodes
+  hosts: hub:debian
+  gather_facts: false
+  vars:
+    services: "{{ (['journal-shipper'] if 'debian' in group_names else []) + (['victoria-logs'] if 'hub' in group_names else []) }}"
+  tasks:
+    - name: Stop the services
+      ansible.builtin.shell: systemctl disable --now {{ item }} 2>/dev/null || true
+      loop: "{{ services }}"
+      changed_when: false
+
+    - name: Delete the service files
+      ansible.builtin.file:
+        path: /etc/systemd/system/{{ item }}.service
+        state: absent
+      loop: "{{ services }}"
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Delete the programs
+      ansible.builtin.file:
+        path: "{{ data_dir }}/{{ item }}"
+        state: absent
+      loop: [journal-shipper.py, journal.position, victoria-logs-prod]
+
+    - name: Delete the logs
+      ansible.builtin.file:
+        path: "{{ data_dir }}/victoria-logs-data"
+        state: absent
+      when: delete_logs | default(false) | bool
+
+    - name: Delete the folder if nothing is left in it
+      ansible.builtin.shell: rmdir {{ data_dir }} 2>/dev/null || true
+      changed_when: false

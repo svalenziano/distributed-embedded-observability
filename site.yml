@@ -1,0 +1,108 @@
+# Sets everything up, then proves that logs arrive from every device.
+# Safe to run again at any time. Run it again after a device is updated.
+
+- name: Check first
+  ansible.builtin.import_playbook: check.yml
+
+- name: Go on only if the hub is ready
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Hub
+      ansible.builtin.assert:
+        that: "'PROBLEM' not in hostvars[groups['hub'][0]].found.stdout | default('PROBLEM')"
+        fail_msg: "The hub isn't ready, so nothing was changed. See the lines about it above."
+        quiet: true
+
+- name: Set up the hub
+  hosts: hub
+  gather_facts: false
+  tasks:
+    - name: Folder for the logs
+      ansible.builtin.file:
+        path: "{{ data_dir }}/victoria-logs-data"
+        state: directory
+        mode: "0755"
+
+    - name: VictoriaLogs program
+      ansible.builtin.copy:
+        src: victoria-logs-prod
+        dest: "{{ data_dir }}/victoria-logs-prod"
+        mode: "0755"
+      notify: Restart VictoriaLogs
+
+    - name: VictoriaLogs service
+      ansible.builtin.template:
+        src: victoria-logs.service.j2
+        dest: /etc/systemd/system/victoria-logs.service
+        mode: "0644"
+      notify: Restart VictoriaLogs
+
+    - name: Start VictoriaLogs
+      ansible.builtin.systemd:
+        name: victoria-logs
+        state: started
+        enabled: true
+        daemon_reload: true
+
+  handlers:
+    - name: Restart VictoriaLogs
+      ansible.builtin.systemd:
+        name: victoria-logs
+        state: restarted
+        daemon_reload: true
+
+- name: Send the journal from the Debian nodes
+  hosts: debian
+  gather_facts: false
+  tasks:
+    - name: Folder for the shipper
+      ansible.builtin.file:
+        path: "{{ data_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Journal shipper
+      ansible.builtin.copy:
+        src: journal-shipper.py
+        dest: "{{ data_dir }}/journal-shipper.py"
+        mode: "0755"
+      notify: Restart the shipper
+
+    - name: Journal shipper service
+      ansible.builtin.template:
+        src: journal-shipper.service.j2
+        dest: /etc/systemd/system/journal-shipper.service
+        mode: "0644"
+      notify: Restart the shipper
+
+    - name: Start the shipper
+      ansible.builtin.systemd:
+        name: journal-shipper
+        state: started
+        enabled: true
+        daemon_reload: true
+
+  handlers:
+    - name: Restart the shipper
+      ansible.builtin.systemd:
+        name: journal-shipper
+        state: restarted
+        daemon_reload: true
+
+- name: Forward syslog from the Yocto boards
+  hosts: yocto
+  gather_facts: false # the boards have no Python, so only raw works
+  tasks:
+    - name: System logger
+      ansible.builtin.raw: |
+        HUB={{ hub_address }}:{{ syslog_port }} NAME={{ inventory_hostname }}
+        {{ lookup('file', 'board-syslog.sh') }}
+      register: result
+      changed_when: "'CHANGED' in result.stdout | default('')"
+      ignore_errors: true # carry on, the last step lists what is missing
+      ignore_unreachable: true
+
+- name: Prove that it works
+  ansible.builtin.import_playbook: verify.yml
