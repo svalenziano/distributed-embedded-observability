@@ -28,14 +28,20 @@ On WSL, unzip this in your Linux home folder. Ansible ignores the settings here 
    ```
 
    It says "Ready" for each device, or marks what to fix with PROBLEM.
-3. Set everything up:
+3. If `check.yml` says a clock is off, set them all from your laptop. See [Set the clocks](#set-the-clocks) first.
+
+   ```sh
+   ansible-playbook sync-clocks.yml
+   ```
+
+4. Set everything up:
 
    ```sh
    ansible-playbook site.yml
    ```
 
    It ends by logging a test line on every device and waiting for it on the hub.
-4. Open the address it prints, `http://<hub>:9428/select/vmui/`.
+5. Open the address it prints, `http://<hub>:9428/select/vmui/`.
 
 ### Logging in
 
@@ -57,7 +63,7 @@ Set the time range at the top right. "Group by" above the chart splits it by dev
 
 ## Set the clocks
 
-Lines from the Yocto boards get the hub's time when they arrive. Lines from a Debian node keep that node's own time, so a wrong clock puts its errors at the wrong point on the chart. The web page's time range goes by your laptop's clock.
+Lines from the Yocto boards get the hub's time when they arrive. Lines from a Debian node keep that node's own time, so a wrong clock puts its errors at the wrong point on the chart. The hub drops lines that are more than 30 days old or 2 days ahead, without an error. The web page's time range goes by your laptop's clock.
 
 `check.yml` shows how far each device is from your laptop. To set them all from your laptop:
 

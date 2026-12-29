@@ -15,7 +15,7 @@ if [ "$skew" -gt 60 ] || [ "$skew" -lt -60 ]; then
   if is yocto; then
     note "the clock is $skew seconds off from your laptop. That's harmless, the hub stamps these logs on arrival"
   else
-    note "the clock is $skew seconds off from your laptop. Its logs keep that time, so widen the time range on the web page"
+    note "the clock is $skew seconds off from your laptop. Its logs keep that time, so run sync-clocks.yml before site.yml"
   fi
 fi
 
