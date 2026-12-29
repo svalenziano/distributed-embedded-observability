@@ -9,13 +9,13 @@ Save logs as a text file that opens in lnav:
     python3 logs.py export 1d 'level:error' > errors.log
     python3 logs.py export 30m 'hostname:"10.0.0.21"' > board-1.log
 
-The hub is taken from inventory.ini. Through an SSH tunnel, use HUB=localhost.
+The hub is taken from inventory.yml. Through an SSH tunnel, use HUB=localhost.
 """
 import json
 import os
 import pathlib
-import re
 import signal
+import subprocess
 import sys
 import urllib.parse
 import urllib.request
@@ -24,9 +24,16 @@ import urllib.request
 def hub():
     if "HUB" in os.environ:
         return os.environ["HUB"]
-    inventory = pathlib.Path(__file__).with_name("inventory.ini").read_text()
-    section = re.search(r"^\[hub\]$(.*?)(^\[|\Z)", inventory, re.M | re.S)
-    return re.search(r"^[^#\n]*ansible_host=(\S+)", section.group(1), re.M).group(1)
+    # Python can't read YAML without an extra package, so let Ansible do it.
+    path = pathlib.Path(__file__).with_name("inventory.yml")
+    try:
+        output = subprocess.check_output(["ansible-inventory", "-i", str(path), "--list"])
+        inventory = json.loads(output)
+        return inventory["_meta"]["hostvars"][inventory["hub"]["hosts"][0]]["ansible_host"]
+    except FileNotFoundError:
+        sys.exit("Can't find ansible-inventory, which comes with Ansible. Install Ansible, or set HUB=<address>.")
+    except (OSError, subprocess.CalledProcessError, LookupError) as error:
+        sys.exit(f"Can't read the hub's address from {path.name}: {error!r}")
 
 
 def post(path, body):

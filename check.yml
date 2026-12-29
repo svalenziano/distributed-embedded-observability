@@ -16,7 +16,7 @@
         that:
           - groups['hub'] | default([]) | length == 1
           - hub_address is match('^[0-9.]+$')
-        fail_msg: "inventory.ini needs exactly one device under [hub], with an IP address as its ansible_host."
+        fail_msg: "inventory.yml needs exactly one device under hub, with an IP address as its ansible_host."
         quiet: true
 
 - name: Look at each device

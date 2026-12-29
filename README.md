@@ -20,7 +20,7 @@ On WSL, unzip this in your Linux home folder. Ansible ignores the settings here 
 
 ## Set it up
 
-1. Put your addresses and usernames in `inventory.ini`.
+1. Put your addresses and usernames in `inventory.yml`.
 2. Look before you change anything:
 
    ```sh
@@ -41,7 +41,7 @@ On WSL, unzip this in your Linux home folder. Ansible ignores the settings here 
 
 - If `sudo` asks for a password on your devices, add `-K` to each command.
 - If you log in with a password instead of a key, add `--ask-pass`. That needs `sudo apt install sshpass`.
-- If a board answers `sudo: not found`, use one of the two settings at the bottom of `inventory.ini`.
+- If a board answers `sudo: not found`, use one of the two settings under `yocto` in `inventory.yml`.
 
 ## Searches to start with
 
@@ -49,7 +49,7 @@ On WSL, unzip this in your Linux home folder. Ansible ignores the settings here 
 |---|---|
 | `level:error` | Lines logged as errors |
 | `level:error or i(error) or i(exception)` | Also errors that a program printed as plain text |
-| `hostname:"10.0.0.21"` | One device. BusyBox boards show up as their IP address, the others by their name in `inventory.ini` |
+| `hostname:"10.0.0.21"` | One device. BusyBox boards show up as their IP address, the others by their name in `inventory.yml` |
 | `app_name:doorctl` | One application |
 | `app_name:deploy` | Your deployment markers |
 
