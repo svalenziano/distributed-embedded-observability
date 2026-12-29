@@ -47,6 +47,7 @@ On WSL, unzip this in your Linux home folder. Ansible ignores the settings here 
 
 - If `sudo` asks for a password on your devices, add `-K` to each command.
 - If you log in with a password instead of a key, add `--ask-pass`. That needs `sudo apt install sshpass`.
+- If you see `REMOTE HOST IDENTIFICATION HAS CHANGED`, or `Host Key checking is enabled` with `--ask-pass`, the device has a new SSH key. An update can cause that. If you expected it, run `ssh-keygen -R <ip>` and try again.
 - If a board answers `sudo: not found`, use one of the two settings under `yocto` in `inventory.yml`.
 
 ## Searches to start with
@@ -166,6 +167,7 @@ ansible-playbook remove.yml -e delete_logs=true    # deletes them too
 ## Good to know
 
 - **Limits.** The hub keeps 30 days or 5 GB of logs, whichever comes first, and uses at most 1 GB of memory. Change this in `group_vars/all.yml`.
+- **Disk space.** The hub refuses all logs while `/data` has less than 1 GB free. `check.yml` warns you.
 - **When the hub is down.** Debian nodes wait and then catch up. BusyBox boards don't, because they send each line once and don't keep track.
 - **Long lines from boards.** With Yocto's default settings, BusyBox cuts messages at about 225 characters.
 - **No password.** Anyone on the network can read the logs, so this is only for a closed network.

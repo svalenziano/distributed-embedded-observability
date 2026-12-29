@@ -27,6 +27,7 @@
       ansible.builtin.raw: |
         ROLES='{{ group_names | join(' ') }}' LAPTOP_TIME={{ lookup('pipe', 'date +%s') }}
         DATA_PARENT={{ data_dir | dirname }} HTTP_PORT={{ http_port }} SYSLOG_PORT={{ syslog_port }}
+        MIN_FREE={{ min_free_disk | string | replace('i', '') | human_to_bytes }}
         {{ lookup('file', 'check.sh') }}
       register: found
       changed_when: false

@@ -18,6 +18,7 @@ case $program in
     # The init script reads this file as shell code, so the last lines win.
     conf=/etc/syslog-startup.conf
     sed "/^$mark/,\$d" $conf >$new || exit 1
+    [ -z "$(tail -c 1 $new)" ] || echo >>$new # the last line may lack a line break
     if [ -n "$HUB" ]; then
       local_targets=$(. $new; echo "$DESTINATION")
       printf '%s\n' "$mark" "DESTINATION=\"$local_targets remote\"" "REMOTE=$HUB" >>$new
