@@ -133,7 +133,7 @@ ansible yocto -m raw -a 'i=0; while [ $i -lt 200 ]; do logger -t doorctl -p user
 
 Then do it for real:
 
-1. Mark the moment: `python3 logs.py mark doorctl 1.1.0`
+1. Mark the moment: `python3 logs.py mark "deploy v1.1.0 of doorctl"`
 2. Install the noisy build the way you normally do.
 3. As soon as the device is back, run `ansible-playbook site.yml` again.
 4. Search for `level:error or i(error) or i(exception)` and look for the jump after the marker.
