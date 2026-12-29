@@ -1,0 +1,42 @@
+# Looks at every device and changes nothing. site.yml does this first too.
+
+- name: Look at the inventory
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Ansible version
+      ansible.builtin.assert:
+        that: ansible_version.full is version('2.16', '>=')
+        fail_msg: "This needs Ansible 2.16 or newer, and you have {{ ansible_version.full }}. See the README."
+        quiet: true
+
+    - name: Hub
+      ansible.builtin.assert:
+        that:
+          - groups['hub'] | default([]) | length == 1
+          - hub_address is match('^[0-9.]+$')
+        fail_msg: "inventory.ini needs exactly one device under [hub], with an IP address as its ansible_host."
+        quiet: true
+
+- name: Look at each device
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Collect
+      ansible.builtin.raw: |
+        ROLES='{{ group_names | join(' ') }}' LAPTOP_TIME={{ lookup('pipe', 'date +%s') }}
+        DATA_PARENT={{ data_dir | dirname }} HTTP_PORT={{ http_port }} SYSLOG_PORT={{ syslog_port }}
+        {{ lookup('file', 'check.sh') }}
+      register: found
+      changed_when: false
+
+    - name: Result
+      ansible.builtin.debug:
+        msg: "{{ found.stdout_lines | select | list }}"
+
+    - name: Anything that would stop the setup
+      ansible.builtin.assert:
+        that: "'PROBLEM' not in found.stdout"
+        fail_msg: "Fix the lines marked PROBLEM above, then run this again."
+        success_msg: "Ready."

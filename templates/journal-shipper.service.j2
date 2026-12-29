@@ -1,0 +1,21 @@
+[Unit]
+Description=Send the journal to VictoriaLogs, fleet logs proof of concept
+RequiresMountsFor={{ data_dir }}
+
+[Service]
+ExecStart=/usr/bin/python3 {{ data_dir }}/journal-shipper.py \
+  http://{{ hub_address }}:{{ http_port }} {{ inventory_hostname }} {{ data_dir }}/journal.position
+Restart=always
+RestartSec=10
+MemoryMax=256M
+Nice=10
+
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths={{ data_dir }}
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
